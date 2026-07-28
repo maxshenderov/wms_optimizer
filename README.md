@@ -1,90 +1,90 @@
 # WMS Pallet Optimizer
 
-**Intelligent warehouse pallet placement optimization service** powered by Google OR-Tools CP-SAT solver.
+**Сервис оптимального размещения паллет на складе** на базе Google OR-Tools CP-SAT.
 
-Cold-start placement for **3400+ pallets** across **1500 sections** in **~3 minutes** with **95% placement rate**.
-
----
-
-## 🎯 Problem Statement
-
-**Challenge:** Optimize placement of thousands of floor pallets into warehouse rack sections while respecting:
-- Physical constraints (height, depth, weight, width with gaps)
-- Narrow-aisle restrictions
-- Section capacity limits
-- Minimizing moves for existing pallets (when reslotting)
-
-**Scale:** Real production incident involved **5M+ boolean variables** causing OOM/timeout on exact CP-SAT model.
+Холодный старт: **3400+ паллет** × **1500 секций** за **~3 минуты**, точность **95%**.
 
 ---
 
-## 🚀 Solution Architecture
+## 🎯 Задача
 
-### Aggregated Model (Cold Start: 0 existing pallets)
+**Проблема:** оптимально расставить тысячи паллет с пола по ячейкам стеллажей с учётом:
+- Физических ограничений (высота, глубина, вес, ширина с монтажными зазорами)
+- Узкопроходных зон (narrow aisle)
+- Лимитов вместимости секций
+- Минимизации перемещений существующих паллет (при реслоте)
 
-Instead of modeling `X[pallet_id, section_id]` (one boolean per pallet-section pair), we aggregate:
+**Масштаб:** реальный production-инцидент — **5M+ булевых переменных** вызвали OOM/таймаут на точной CP-SAT модели.
+
+---
+
+## 🚀 Архитектура решения
+
+### Агрегированная модель (холодный старт: 0 существующих паллет)
+
+Вместо `X[pallet_id, section_id]` (булева переменная на каждую пару паллета-секции) — агрегация:
 
 ```python
 Y[pallet_type, section_bucket] = integer count
 ```
 
-**Impact on real warehouse data:**
-- **Before:** 2.3M boolean variables (3406 pallets × 1490 sections, filtered by feasibility)
-- **After:** 19K integer variables (41 pallet types × 1490 section buckets)
-- **Reduction:** ~100× fewer variables
+**Эффект на реальных данных склада:**
+- **До:** 2.3M булевых переменных (3406 паллет × 1490 секций, отфильтрованных по совместимости)
+- **После:** 19K целочисленных переменных (41 тип паллет × 1490 групп секций)
+- **Сокращение:** ~100×
 
-### Three-stage residual pipeline
+### Трёхстадийный конвейер
 
-After aggregate model places pallets by type:
+После размещения агрегированной моделью по типам:
 
-1. **Disaggregation** — greedy best-fit assignment of concrete pallets to concrete sections within buckets
-2. **Exact CP-SAT** — unfiltered `X[pallet, section]` model on leftover pallets with zero feasible pairs in stage 1
-3. **Consolidation pass** — free up underfilled sections (≥33% free width) by relocating sparse occupants
-4. **Virtual reslot** — joint re-optimization of leftover + already-(virtually)-placed pallets in near-miss sections
+1. **Дезагрегация** — жадный best-fit конкретных паллет по конкретным секциям внутри групп
+2. **Точный CP-SAT** — модель `X[pallet, section]` без фильтрации на остатках
+3. **Consolidation pass** — освобождение недозаполненных секций (≥33% свободной ширины)
+4. **Виртуальный реслот** — совместная переоптимизация остатка + уже размещённых паллет
 
-All "moves" in cold-start mode are virtual (nothing committed yet) — final plan contains only `PUT` operations.
-
----
-
-## 📊 Results
-
-**Benchmark: 3406 floor pallets → 1490 rack sections (cold start)**
-
-| Metric | Exact model (before fix) | Aggregated + residual | Manual reference |
-|--------|:------------------------:|:---------------------:|:----------------:|
-| **Placed** | OOM/timeout | **3217-3239** (95%) | **3242** (95.2%) |
-| **Time** | ∞ (hung) | **160-190s** | ~20 min (human) |
-| **Memory** | 58GB+ (host OOM risk) | <8GB (within container limit) | N/A |
-
-**Gap to manual:** 3-25 pallets (0.1-0.7%) — within CP-SAT parallel search variance.
+В режиме холодного старта все «перемещения» — виртуальные. Финальный план содержит только операции `PUT`.
 
 ---
 
-## 🛠️ Tech Stack
+## 📊 Результаты
+
+**Бенчмарк: 3406 паллет с пола → 1490 секций стеллажей (холодный старт)**
+
+| Метрика | Точная модель (до исправления) | Агрегированная + остатки | Ручной эталон |
+|---------|:-----------------------------:|:------------------------:|:-------------:|
+| **Размещено** | OOM/таймаут | **3217-3239** (95%) | **3242** (95.2%) |
+| **Время** | ∞ (зависла) | **160-190с** | ~20 мин (человек) |
+| **Память** | 58GB+ (риск OOM) | <8GB (в пределах контейнера) | N/A |
+
+**Отставание от ручного:** 3-25 паллет (0.1-0.7%) — в пределах вариативности параллельного поиска CP-SAT.
+
+---
+
+## 🛠️ Технологический стек
 
 - **Python 3.11+**
 - **FastAPI** — REST API
-- **OR-Tools 9.15** — Google Optimization Tools (CP-SAT solver)
-- **Pydantic v2** — request/response validation
-- **Docker** — containerized deployment
+- **OR-Tools 9.15** — Google Optimization Tools (CP-SAT решатель)
+- **Pydantic v2** — валидация запросов/ответов
+- **Docker** — контейнеризация
 
 ---
 
-## 🚢 Quick Start
+## 🚢 Быстрый старт
 
 ```bash
-# Run with Docker
+# Запуск через Docker
 docker-compose up -d wms-optimizer
 
-# Health check
+# Проверка здоровья
 curl http://localhost:8010/health
 # {"status":"ok"}
 
-# Interactive API docs
+# Интерактивная документация API
 http://localhost:8010/docs
 ```
 
-### API Example
+### Пример запроса
 
 ```bash
 curl -X POST http://localhost:8010/api/optimize \
@@ -92,7 +92,7 @@ curl -X POST http://localhost:8010/api/optimize \
   -d @test_request_example.json
 ```
 
-**Response:**
+**Ответ:**
 ```json
 {
   "optimizationId": "test-001",
@@ -114,60 +114,77 @@ curl -X POST http://localhost:8010/api/optimize \
 
 ---
 
-## 📁 Project Structure
+## 📁 Структура проекта
 
 ```
 wms_optimizer/
 ├── solver/
-│   ├── cp_sat_aggregated.py   # Y[type,bucket] model + residual passes
-│   ├── cp_sat_model.py        # Exact X[pallet,section] model (warm-start)
-│   └── warm_start.py          # FFD heuristic
+│   ├── cp_sat_aggregated.py   # Y[type,bucket] модель + остаточные проходы
+│   ├── cp_sat_model.py        # Точная X[pallet,section] модель (warm-start)
+│   ├── lp_solver.py            # NumPy LP-решатель (быстрый, но меньше размещает)
+│   ├── numpy_solver.py         # NumPy-обёртка
+│   └── warm_start.py           # FFD эвристика
 ├── optimizer/
-│   ├── global_optimizer.py    # Main pipeline + routing logic
-│   ├── potential.py           # Section capacity/fit checks
-│   └── section_optimizer.py   # Address assignment within section
+│   ├── global_optimizer.py     # Главный конвейер + логика маршрутизации
+│   ├── potential.py            # Проверки вместимости/совместимости секций
+│   ├── section_optimizer.py    # Назначение адресов внутри секции
+│   ├── section_packer.py       # Упаковка паллет в секцию (геометрия)
+│   └── two_stage_optimizer.py  # Двухстадийная оптимизация с реслотом
 ├── api/
-│   ├── routes.py              # Sync/async REST endpoints
-│   └── schemas.py             # Pydantic models
+│   ├── routes.py               # Sync/async REST эндпоинты
+│   └── schemas.py              # Pydantic-модели контракта
+├── models/
+│   ├── occupancy_builder.py    # Построение состояния склада
+│   └── section.py, pallet.py, address.py
 ├── tests/
-│   ├── test_s7_vs_standard.py # Regression test (cold-start 3406 pallets)
-│   └── example/               # Test fixtures (JSON snapshots)
+│   ├── test_validate_operations.py  # Валидация всех 17 проверок 1С
+│   ├── test_s7_vs_standard.py       # Регрессионный тест (3406 паллет)
+│   └── example/                     # Тестовые фикстуры (JSON-снимки)
+├── docs/
+│   ├── handoff/                     # Handoff-пакет для LLM (ТЗ + данные + тест)
+│   └── ...                          # Проектная документация
+├── config/                          # settings.json, weights.json
+├── Dockerfile
+├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## 🧪 Testing
+## 🧪 Тестирование
 
 ```bash
-# Fast smoke tests
+# Быстрые smoke-тесты
 pytest tests/test_acceptance.py -v
 
-# Regression test (cold-start 3406 pallets, ~3min)
+# Регрессионный тест (холодный старт 3406 паллет, ~3 мин)
 pytest tests/test_s7_vs_standard.py -v -s
+
+# Валидация всех 17 проверок 1С
+pytest docs/handoff/test_handoff_validation.py -v -s
 ```
 
-**Test fixtures:**
-- `tests/example/OccupancyS7.json` — 1490 sections, 0 existing pallets (cold start)
-- `tests/example/FloorS7.json` — 3406 floor pallets
-- `tests/example/OccupancyS6Standard.json` — manual reference layout (3242/3406 placed)
+**Тестовые фикстуры:**
+- `tests/example/OccupancyS7.json` — 1490 секций, 0 паллет (холодный старт)
+- `tests/example/FloorS7.json` — 3406 паллет с пола
+- `tests/example/OccupancyS6Standard.json` — ручной эталон (3242/3406 размещено)
 
 ---
 
-## 🔧 Configuration
+## 🔧 Конфигурация
 
-**Automatic model selection:**
-- `feasible_pairs < 300k` → exact CP-SAT model
-- `feasible_pairs ≥ 300k` → aggregated model + residual passes
+**Автоматический выбор модели:**
+- `feasible_pairs < 300k` → точная CP-SAT модель
+- `feasible_pairs ≥ 300k` → агрегированная модель + остаточные проходы
 
-**Time limits:**
-- Default: 120s per request
-- Main aggregate model: inherits request `timeLimitSeconds`
-- Residual exact pass: 20s
-- Consolidation pass: greedy (no solver), ~instant
-- Virtual reslot pass: 60s
+**Лимиты времени:**
+- По умолчанию: 120с на запрос
+- Агрегированная модель: наследует `timeLimitSeconds` запроса
+- Остаточный точный проход: 20с
+- Consolidation pass: жадный (без решателя), ~мгновенно
+- Виртуальный реслот: 60с
 
-**Docker limits** (prevents OOM on shared host):
+**Docker-лимиты** (предотвращают OOM на общем хосте):
 ```yaml
 deploy:
   resources:
@@ -178,61 +195,63 @@ deploy:
 
 ---
 
-## 📈 Performance Characteristics
+## 📈 Характеристики производительности
 
-**Scaling:**
-- Exact model: O(N_pallets × N_sections) — feasible up to ~200k boolean variables
-- Aggregated model: O(N_types × N_buckets) — handles 5M+ original variable space comfortably
+**Масштабирование:**
+- Точная модель: O(N_pallets × N_sections) — до ~200k булевых переменных
+- Агрегированная модель: O(N_types × N_buckets) — комфортно обрабатывает 5M+ исходных переменных
 
-**Typical placement rates:**
-- < 500 pallets: 98-100%
-- 500-2000 pallets: 95-98%
-- 3000+ pallets (cold start): 94-95%
+**Типичные показатели размещения:**
+- < 500 паллет: 98-100%
+- 500-2000 паллет: 95-98%
+- 3000+ паллет (холодный старт): 94-95%
 
-**Unplaced reasons:**
-- `HEIGHT_LIMIT` — pallet exceeds all section heights
-- `NARROW_AISLE_MISMATCH` — narrow pallet, no narrow sections available
-- `WEIGHT_LIMIT` — too heavy for remaining capacity
-- `NO_SPACE` — all dimensionally-compatible sections full
-
----
-
-## 🤝 Integration
-
-**Designed for 1C:Enterprise ERP integration**, but API is generic:
-
-1. Get warehouse snapshot (`occupancy` — current section state)
-2. Get floor pallets to place (`newPallets`)
-3. POST to `/api/optimize` or `/api/optimize/async`
-4. Execute returned `operations` plan (PUT/MOVE commands)
-
-See [API_DOCS.md](API_DOCS.md) for full endpoint documentation.
+**Причины неразмещения:**
+- `HEIGHT_LIMIT` — паллет превышает все высоты секций
+- `NARROW_AISLE_MISMATCH` — узкопроходный паллет, нет узкопроходных секций
+- `WEIGHT_LIMIT` — слишком тяжёлый для оставшейся ёмкости
+- `NO_SPACE` — все совместимые секции заполнены
 
 ---
 
-## 🐛 Known Limitations
+## 🤝 Интеграция с 1С
 
-- Aggregate model placement has **non-deterministic variance** (±10-20 pallets) due to CP-SAT parallel search — same input can yield slightly different output across runs
-- No explicit "reserve section for product family" constraint (handled upstream in 1C business logic)
-- Address assignment within section is deterministic rule, not optimized
+Сервис разработан для интеграции с **1С:ERP Лико**, но API универсален:
 
----
+1. Получить снимок склада (`occupancy` — текущее состояние секций)
+2. Получить паллеты с пола (`newPallets`)
+3. POST на `/api/optimize` или `/api/optimize/async`
+4. Выполнить возвращённый план `operations` (PUT/MOVE)
 
-## 📝 License
+Валидация покрывает **все 17 проверок** из 1С-функции `ОшибкиРазмещенияВАдрес()` — см. [ТЗ_WMS_Pallet_Optimizer.md](docs/handoff/ТЗ_WMS_Pallet_Optimizer.md).
 
-Proprietary — internal use only.
-
----
-
-## 👤 Author
-
-**Max Shenderov**  
-Originally developed for **Лико** — label printing company (self-adhesive, shrink sleeve, FMCG packaging)
+API-документация: [API_DOCS.md](API_DOCS.md).
 
 ---
 
-## 🔗 References
+## 🐛 Известные ограничения
+
+- Размещение агрегированной модели имеет **недетерминированную вариативность** (±10-20 паллет) из-за параллельного поиска CP-SAT — одинаковый вход может давать немного разный результат
+- Нет явного ограничения «зарезервировать секцию под семейство продукции» (обрабатывается выше в бизнес-логике 1С)
+- Назначение адреса внутри секции — детерминированное правило, не оптимизация
+
+---
+
+## 📝 Лицензия
+
+Проприетарная — только для внутреннего использования.
+
+---
+
+## 👤 Автор
+
+**Макс Шендеров**  
+Разработано для **Лико** — производство самоклеящейся этикетки, термоусадочной этикетки, упаковки FMCG.
+
+---
+
+## 🔗 Ссылки
 
 - [Google OR-Tools CP-SAT](https://developers.google.com/optimization/cp/cp_solver)
 - [Bin Packing Problem](https://en.wikipedia.org/wiki/Bin_packing_problem)
-- [First-Fit Decreasing (FFD)](https://en.wikipedia.org/wiki/First-fit-decreasing_bin_packing)
+- [First-Fit Decreasing (FFD)](https://en.wikipedia.org/wiki/First-fit_decreasing_bin_packing)

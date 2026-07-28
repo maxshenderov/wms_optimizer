@@ -4,8 +4,9 @@ import logging
 import os
 
 import uvicorn
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.routes import router
@@ -14,12 +15,28 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="WMS Pallet Optimizer",
     description="Python Optimization Engine для WMS — оптимальное размещение паллет (OR-Tools CP-SAT)",
     version="1.0.0",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Логируем тело запроса при 422 для отладки."""
+    try:
+        body = await request.body()
+        logger.error("422 Validation Error — BODY: %s", body.decode("utf-8", errors="replace")[:2000])
+    except Exception:
+        logger.error("422 Validation Error — не удалось прочитать тело")
+    logger.error("422 Validation Errors: %s", exc.errors())
+    return JSONResponse(
+        status_code=422,
+        content={"detail": exc.errors()},
+    )
 
 # Подключение статических файлов (документация)
 app.mount("/static", StaticFiles(directory="static"), name="static")

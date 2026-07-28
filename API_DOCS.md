@@ -230,7 +230,7 @@ http://localhost:8010/docs
 | **twoStageReslot** | **bool** | **false** | **🆕 Двухэтапный режим** — только для mode="place". ЭТАП 1: размещение без реслота (allowReslot=False), ЭТАП 2: реслот не размещённых (allowReslot=True). Игнорирует `allowReslot` на ЭТАПЕ 1. **Рекомендуется для холодного старта (>1000 паллет).** |
 | **twoStageReslotMaxReslotPercent** | **float** | **10.0** | **🆕** maxReslotPercent для ЭТАПА 2 (если twoStageReslot=True) |
 | **twoStageReslotTimeLimitSeconds** | **int** | **120** | **🆕** timeLimitSeconds для ЭТАПА 2 (если twoStageReslot=True) |
-| **solverType** | **string** | **"cp_sat"** | **🆕 Тип солвера:** `"cp_sat"` — OR-Tools CP-SAT (макс. качество), `"numpy"` — NumPy+SciPy type-level greedy (быстрее). См. [Выбор солвера](#выбор-солвера) |
+| **solverType** | **string** | **"cp_sat"** | **🆕 Тип солвера:** `"cp_sat"` — OR-Tools CP-SAT (макс. качество), `"numpy"` — NumPy+SciPy type-level greedy (быстрее), `"hybrid-v3"` — BFD+Chain-Swap из 1С. См. [Выбор солвера](#выбор-солвера) |
 
 #### Выбор солвера
 
@@ -238,6 +238,7 @@ http://localhost:8010/docs
 |--------|-------------|--------------|-----------|-------------------|
 | **CP-SAT** | `"cp_sat"` | 3332/3406 (97.8%) | 253s | Максимальное качество, холодный старт |
 | **NumPy** | `"numpy"` | 3218/3406 (94.5%) | 57s | Скорость, инкрементальное размещение |
+| **Hybrid V3** | `"hybrid-v3"` | 3215/3406 (94.4%) | 4.1s | Из 1С, BFD+Chain-Swap, 0 ошибок валидации |
 
 **NumPy солвер** (type-level greedy + two-stage reslot):
 - Группирует паллеты по типоразмерам (41 тип)

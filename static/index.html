@@ -310,7 +310,7 @@ uvicorn main:app --host 0.0.0.0 --port 8010 --reload</code></pre>
                     <td><strong><code>solverType</code></strong></td>
                     <td><strong>string</strong></td>
                     <td><strong>"cp_sat"</strong></td>
-                    <td><strong>🆕</strong> Тип солвера: <code>"cp_sat"</code> (OR-Tools, макс. качество) или <code>"numpy"</code> (NumPy+SciPy, 4× быстрее)</td>
+                    <td><strong>🆕</strong> Тип солвера: <code>"cp_sat"</code> (OR-Tools), <code>"numpy"</code> (NumPy+SciPy), <code>"hybrid-v3"</code> (BFD+Chain-Swap)</td>
                 </tr>
             </table>
 
@@ -329,6 +329,12 @@ uvicorn main:app --host 0.0.0.0 --port 8010 --reload</code></pre>
                     <td><strong>3218 (94.5%)</strong></td>
                     <td>57s</td>
                     <td>Быстрое размещение, инкремент</td>
+                </tr>
+                <tr>
+                    <td><code>"hybrid-v3"</code></td>
+                    <td><strong>3215 (94.4%)</strong></td>
+                    <td>4.1s</td>
+                    <td>Из 1С, BFD+Chain-Swap, 0 ошибок</td>
                 </tr>
             </table>
 
